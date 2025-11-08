@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+    <title>钓鱼游戏</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;800&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div id="app">
+      <header class="top-bar">
+        <div class="brand">🎣 钓鱼游戏</div>
+        <div class="hud">
+          <div class="hud-item score-card">分数：<span id="score">0</span></div>
+          <div class="hud-item">时间：<span id="time">60</span>s</div>
+          <div class="hud-item">关卡：<span id="level">1</span> / 10</div>
+          <div class="hud-item">目标：<span id="target">300</span></div>
+          <div class="hud-item desktop-only">操作：A/D 或 ←/→ 移动，向下箭头放钩，空格暂停</div>
+        </div>
+      </header>
+
+      <main class="stage">
+        <canvas id="game" width="960" height="540" aria-label="钓鱼游戏画布"></canvas>
+        <canvas id="fx" width="960" height="540" class="fx-canvas" aria-hidden="true"></canvas>
+        <div id="overlay" class="overlay" role="dialog" aria-live="polite">
+          <div class="panel center">
+            <h1 class="title">🎣 钓鱼游戏</h1>
+            <p class="desc">左右移动船只，按向下箭头放下鱼钩，空格键暂停。</p>
+            <button id="startBtn" class="btn primary">开始游戏</button>
+            <button id="howBtn" class="btn">怎么玩？</button>
+          </div>
+        </div>
+
+        <div id="how" class="overlay hidden" role="dialog">
+          <div class="panel">
+            <h2>玩法说明</h2>
+            <ul class="tips">
+              <li>电脑：A/D 或 ←/→ 移动，向下箭头放钩/松开收钩，空格暂停/继续。</li>
+              <li>手机：左右半屏滑动移动，下滑放钩，上滑收钩。</li>
+              <li>不同鱼价值不同，连着钓不中断可获得连击加成。</li>
+            </ul>
+            <button id="backBtn" class="btn">返回</button>
+          </div>
+        </div>
+
+        <div id="gameover" class="overlay hidden" role="dialog">
+          <div class="panel">
+            <h2>时间到！</h2>
+            <p>你的分数：<span id="finalScore">0</span></p>
+            <button id="restartBtn" class="btn primary">再来一局</button>
+          </div>
+        </div>
+
+        <div id="levelclear" class="overlay hidden" role="dialog">
+          <div class="panel center dark">
+            <h2>关卡完成！</h2>
+            <p>当前分数：<span id="levelScore">0</span></p>
+            <p>下一关目标：<span id="nextTarget">0</span></p>
+            <button id="nextBtn" class="btn primary">下一关</button>
+          </div>
+        </div>
+
+        <div id="congrats" class="overlay hidden" role="dialog">
+          <div class="panel center dark">
+            <h2>恭喜通关！</h2>
+            <p>总分：<span id="totalScore">0</span></p>
+            <button id="restartBtn2" class="btn primary">重玩</button>
+          </div>
+        </div>
+
+        <div id="levelfail" class="overlay hidden" role="dialog">
+          <div class="panel center">
+            <h2>未达目标</h2>
+            <p>本关目标未达成，点击重来本关。</p>
+            <button id="retryBtn" class="btn primary">重来本关</button>
+          </div>
+        </div>
+      </main>
+
+      <footer class="footer">
+        <span>© 钓鱼游戏 - 由 Canvas 驱动</span>
+      </footer>
+    </div>
+
+    <script src="main.js"></script>
+  </body>
+  </html>
+
+
