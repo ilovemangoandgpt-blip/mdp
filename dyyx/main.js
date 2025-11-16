@@ -7,6 +7,9 @@
 
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
+// 增加前景 canvas (用于烟花等特效)，并获取上下文
+const fxCanvas = document.getElementById('fx');
+const fxCtx = fxCanvas ? fxCanvas.getContext('2d') : null;
 
 const ui = {
   score: document.getElementById('score'),
@@ -120,10 +123,25 @@ class Boat {
     this.ropeX = this.x + this.width * 0.52;
   }
   draw(ctx) {
-    // 船体
     ctx.save();
-    ctx.fillStyle = '#eab308';
-    ctx.strokeStyle = 'rgba(0,0,0,0.25)';
+    
+    // 船体阴影
+    ctx.fillStyle = 'rgba(0,0,0,0.15)';
+    ctx.beginPath();
+    ctx.moveTo(this.x + 2, this.y + 2);
+    ctx.lineTo(this.x + this.width + 2, this.y + 2);
+    ctx.lineTo(this.x + this.width - 10, this.y + this.height + 2);
+    ctx.lineTo(this.x + 10, this.y + this.height + 2);
+    ctx.closePath();
+    ctx.fill();
+    
+    // 船体主体（渐变）
+    const boatGradient = ctx.createLinearGradient(this.x, this.y, this.x, this.y + this.height);
+    boatGradient.addColorStop(0, '#fbbf24'); // 亮黄色
+    boatGradient.addColorStop(0.5, '#eab308'); // 金黄色
+    boatGradient.addColorStop(1, '#ca8a04'); // 深黄色
+    ctx.fillStyle = boatGradient;
+    ctx.strokeStyle = 'rgba(0,0,0,0.3)';
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.moveTo(this.x, this.y);
@@ -133,16 +151,57 @@ class Boat {
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
-    // 船舱
-    ctx.fillStyle = '#fef08a';
+    
+    // 船体高光
+    ctx.fillStyle = 'rgba(255,255,255,0.25)';
+    ctx.beginPath();
+    ctx.moveTo(this.x + 4, this.y + 2);
+    ctx.lineTo(this.x + this.width - 4, this.y + 2);
+    ctx.lineTo(this.x + this.width - 8, this.y + 8);
+    ctx.lineTo(this.x + 8, this.y + 8);
+    ctx.closePath();
+    ctx.fill();
+    
+    // 船舱（带渐变和细节）
+    const cabinGradient = ctx.createLinearGradient(this.x + 16, this.y - 18, this.x + 16, this.y);
+    cabinGradient.addColorStop(0, '#fef3c7');
+    cabinGradient.addColorStop(1, '#fde68a');
+    ctx.fillStyle = cabinGradient;
     ctx.fillRect(this.x + 16, this.y - 18, 36, 18);
-    // 桅杆
-    ctx.strokeStyle = '#ede9fe';
-    ctx.lineWidth = 3;
+    ctx.strokeStyle = 'rgba(0,0,0,0.2)';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(this.x + 16, this.y - 18, 36, 18);
+    
+    // 船舱窗户
+    ctx.fillStyle = '#1e3a8a';
+    ctx.fillRect(this.x + 22, this.y - 14, 8, 6);
+    ctx.fillRect(this.x + 34, this.y - 14, 8, 6);
+    
+    // 桅杆（更粗，带渐变）
+    const mastGradient = ctx.createLinearGradient(this.ropeX - 2, this.y - 40, this.ropeX + 2, this.y - 22);
+    mastGradient.addColorStop(0, '#c4b5fd');
+    mastGradient.addColorStop(1, '#a78bfa');
+    ctx.strokeStyle = mastGradient;
+    ctx.lineWidth = 4;
     ctx.beginPath();
     ctx.moveTo(this.ropeX, this.y - 22);
     ctx.lineTo(this.ropeX, this.y - 40);
     ctx.stroke();
+    
+    // 桅杆顶部装饰
+    ctx.fillStyle = '#fbbf24';
+    ctx.beginPath();
+    ctx.arc(this.ropeX, this.y - 40, 3, 0, Math.PI * 2);
+    ctx.fill();
+    
+    // 船头装饰线条
+    ctx.strokeStyle = 'rgba(0,0,0,0.15)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(this.x + 8, this.y + 4);
+    ctx.lineTo(this.x + this.width - 8, this.y + 4);
+    ctx.stroke();
+    
     ctx.restore();
   }
 }
@@ -167,15 +226,17 @@ class Hook {
       this.length = clamp(this.length - upV, this.minLength, this.maxLength);
     }
     if (this.hookedFish) {
-      this.hookedFish.x = this.tip.x;
-      this.hookedFish.y = this.tip.y + 10;
+      // 鱼完全跟随钩子位置，与钩子一同上升
+      const tip = this.tip;
+      this.hookedFish.x = tip.x;
+      this.hookedFish.y = tip.y + 8; // 鱼在钩子下方一点
       this.hookedFish.vx = 0;
-      this.hookedFish.vy = -0.2; // 被带上来
+      this.hookedFish.vy = 0; // 停止自身移动，完全跟随钩子
       // 结算：钩尖被拉到甲板附近才算放到船上
-      if (this.tip.y <= this.boat.y - 8) {
+      if (tip.y <= this.boat.y - 8) {
         const fish = this.hookedFish;
         this.hookedFish = null;
-        return fish; // 捕获完成
+        return fish; // 捕获完成，由 Game 类负责从鱼群中移除
       }
     }
     return null;
@@ -265,28 +326,99 @@ class Fish {
     ctx.save();
     ctx.translate(this.x, this.y);
     ctx.scale(this.dir, 1);
-    // 身体
-    ctx.fillStyle = this.color;
-    ctx.strokeStyle = 'rgba(0,0,0,0.18)';
-    ctx.lineWidth = 2;
+    
+    // 身体渐变
+    const bodyGradient = ctx.createLinearGradient(-this.width * 0.4, 0, this.width * 0.4, 0);
+    bodyGradient.addColorStop(0, this.color);
+    bodyGradient.addColorStop(0.5, this.lightenColor(this.color, 0.3));
+    bodyGradient.addColorStop(1, this.color);
+    ctx.fillStyle = bodyGradient;
+    ctx.strokeStyle = 'rgba(0,0,0,0.2)';
+    ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.ellipse(0, 0, this.width * 0.46, this.height * 0.5, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 0, this.width * 0.48, this.height * 0.52, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
-    // 尾巴
+    
+    // 鱼鳞纹理（小圆点）
+    ctx.fillStyle = 'rgba(255,255,255,0.15)';
+    for (let i = -this.width * 0.3; i < this.width * 0.3; i += 6) {
+      for (let j = -this.height * 0.3; j < this.height * 0.3; j += 4) {
+        ctx.beginPath();
+        ctx.arc(i, j, 1, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    
+    // 背鳍
+    ctx.fillStyle = this.color;
     ctx.beginPath();
-    ctx.moveTo(-this.width * 0.46, 0);
-    ctx.lineTo(-this.width * 0.7, -this.height * 0.3);
-    ctx.lineTo(-this.width * 0.7, this.height * 0.3);
+    ctx.moveTo(-this.width * 0.1, -this.height * 0.5);
+    ctx.lineTo(0, -this.height * 0.7);
+    ctx.lineTo(this.width * 0.1, -this.height * 0.5);
     ctx.closePath();
-    ctx.fillStyle = 'rgba(255,255,255,0.65)';
     ctx.fill();
-    // 眼睛
+    ctx.stroke();
+    
+    // 腹鳍
+    ctx.beginPath();
+    ctx.moveTo(-this.width * 0.1, this.height * 0.5);
+    ctx.lineTo(0, this.height * 0.7);
+    ctx.lineTo(this.width * 0.1, this.height * 0.5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    
+    // 尾巴（更精细）
+    const tailGradient = ctx.createLinearGradient(-this.width * 0.5, 0, -this.width * 0.8, 0);
+    tailGradient.addColorStop(0, this.color);
+    tailGradient.addColorStop(1, this.lightenColor(this.color, 0.4));
+    ctx.fillStyle = tailGradient;
+    ctx.beginPath();
+    ctx.moveTo(-this.width * 0.48, 0);
+    ctx.lineTo(-this.width * 0.75, -this.height * 0.35);
+    ctx.lineTo(-this.width * 0.8, 0);
+    ctx.lineTo(-this.width * 0.75, this.height * 0.35);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    
+    // 鱼鳃线条
+    ctx.strokeStyle = 'rgba(0,0,0,0.15)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(-this.width * 0.15, 0, this.height * 0.3, 0, Math.PI * 2);
+    ctx.stroke();
+    
+    // 眼睛（带高光）
     ctx.fillStyle = '#0f172a';
     ctx.beginPath();
-    ctx.arc(this.width * 0.22, -this.height * 0.08, 3, 0, Math.PI * 2);
+    ctx.arc(this.width * 0.24, -this.height * 0.06, 2.8, 0, Math.PI * 2);
     ctx.fill();
+    // 眼睛高光
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(this.width * 0.26, -this.height * 0.08, 1, 0, Math.PI * 2);
+    ctx.fill();
+    
+    // 嘴巴
+    ctx.strokeStyle = 'rgba(0,0,0,0.2)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(this.width * 0.35, 0, 2, 0, Math.PI);
+    ctx.stroke();
+    
     ctx.restore();
+  }
+  
+  lightenColor(color, amount) {
+    // 颜色变亮函数，支持 hex 格式
+    if (!color || !color.startsWith('#')) return color;
+    const hex = color.replace('#', '');
+    const r = Math.min(255, parseInt(hex.substr(0, 2), 16) + amount * 255);
+    const g = Math.min(255, parseInt(hex.substr(2, 2), 16) + amount * 255);
+    const b = Math.min(255, parseInt(hex.substr(4, 2), 16) + amount * 255);
+    return `rgb(${Math.floor(r)}, ${Math.floor(g)}, ${Math.floor(b)})`;
   }
 }
 
@@ -372,10 +504,14 @@ class Game {
     this.updateHUD();
   }
   bindUI() {
+    if (!ui.startBtn) {
+      console.error('startBtn 元素未找到！');
+      return;
+    }
     ui.startBtn.addEventListener('click', () => this.start());
-    ui.howBtn.addEventListener('click', () => { ui.overlay.classList.add('hidden'); ui.how.classList.remove('hidden'); });
-    ui.backBtn.addEventListener('click', () => { ui.how.classList.add('hidden'); ui.overlay.classList.remove('hidden'); });
-    ui.restartBtn.addEventListener('click', () => { this.reset(); this.start(); });
+    if (ui.howBtn) ui.howBtn.addEventListener('click', () => { ui.overlay.classList.add('hidden'); ui.how.classList.remove('hidden'); });
+    if (ui.backBtn) ui.backBtn.addEventListener('click', () => { ui.how.classList.add('hidden'); ui.overlay.classList.remove('hidden'); });
+    if (ui.restartBtn) ui.restartBtn.addEventListener('click', () => { this.reset(); this.start(); });
     // 已取消特效开关按钮
     if (ui.nextBtn) ui.nextBtn.addEventListener('click', () => this.proceedToNextLevel());
     if (ui.levelclear) ui.levelclear.addEventListener('click', (e) => {
@@ -501,7 +637,7 @@ class Game {
     // 结算音效 + 弧线动画（从当前鱼位置到船边）
     const endX = this.boat.x + this.boat.width * 0.6;
     const endY = this.boat.y - 8;
-    this.hauls.push(new HaulEffect({ x: fish.x, y: fish.y }, { x: endX, y: endY }, fish.color));
+    this.hauls.push(new HaulEffect({ x: fish.x, y: fish.y }, { x: endX, y: endY }, fish));
     this.sfx.playCatch();
     this.floatTexts.push(new FloatText(endX - 12, this.boat.y - 20, '+' + gained));
     // 关卡检查：使用总分与当前关累积目标比较（例如第2关目标为≥600）
@@ -560,7 +696,14 @@ class Game {
     this.updateCombo(now);
     this.boat.update(dt, this.input);
     const caught = this.hook.update(dt, this.input);
-    if (caught) this.catchFish(caught);
+    if (caught) {
+      // 从鱼群中移除被捕获的鱼
+      const fishIndex = this.fishes.indexOf(caught);
+      if (fishIndex > -1) {
+        this.fishes.splice(fishIndex, 1);
+      }
+      this.catchFish(caught);
+    }
 
     // 鱼群更新与碰撞
     this.spawnFish(dt);
@@ -576,7 +719,12 @@ class Game {
         this.hook.hookedFish = f;
         this.sfx.playHook();
       }
-      if (f.offscreen() || f === this.hook.hookedFish) {
+      // 被钩住的鱼不从鱼群中移除，让它继续跟随钩子
+      if (f === this.hook.hookedFish) {
+        // 跳过更新，位置由 Hook.update() 控制
+        continue;
+      }
+      if (f.offscreen()) {
         this.fishes.splice(i, 1);
       }
     }
@@ -653,8 +801,9 @@ class Game {
     }
   }
   drawSea() {
-    // 海面线
     ctx.save();
+    
+    // 海面线
     const y = GAME_CONFIG.seaLevelY;
     ctx.strokeStyle = 'rgba(255,255,255,0.6)';
     ctx.lineWidth = 2;
@@ -665,15 +814,96 @@ class Game {
       else ctx.lineTo(x, y + wave);
     }
     ctx.stroke();
+    
+    // 水草群（会摆动，背景透明）
+    const seaweedCount = Math.floor(GAME_CONFIG.worldWidth / 35);
+    const time = performance.now() / 800; // 摆动速度
+    const seabedBase = GAME_CONFIG.worldHeight - 32; // 水草底部位置
+    
+    for (let i = 0; i < seaweedCount; i++) {
+      const baseX = (i + 0.5) * (GAME_CONFIG.worldWidth / seaweedCount) + Math.sin(i * 7.3) * 12;
+      const baseY = seabedBase + (i % 4) * 3;
+      const sway = Math.sin(time + i * 0.8) * 10; // 摆动幅度
+      const height = 25 + Math.sin(i * 3.7) * 8; // 水草高度变化
+      
+      // 每根水草由多节组成，形成自然弯曲
+      ctx.strokeStyle = '#1b8f6a';
+      ctx.fillStyle = '#1b8f6a';
+      ctx.lineWidth = 3;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      
+      // 主茎
+      ctx.beginPath();
+      ctx.moveTo(baseX, baseY + height);
+      for (let j = 0; j <= 5; j++) {
+        const t = j / 5;
+        const y = baseY + height * (1 - t);
+        const x = baseX + sway * t * t; // 顶部摆动更明显
+        ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+      
+      // 侧叶（左右各2-3片）
+      for (let side = -1; side <= 1; side += 2) {
+        for (let leaf = 0; leaf < 3; leaf++) {
+          const leafT = 0.3 + leaf * 0.25;
+          const leafY = baseY + height * (1 - leafT);
+          const leafX = baseX + sway * leafT * leafT;
+          const leafSway = Math.sin(time * 1.2 + i * 0.5 + leaf) * 6;
+          const leafLength = 8 + Math.sin(i + leaf) * 4;
+          
+          ctx.beginPath();
+          ctx.moveTo(leafX, leafY);
+          ctx.quadraticCurveTo(
+            leafX + side * (leafSway + 4), leafY - leafLength * 0.5,
+            leafX + side * (leafSway + 8), leafY - leafLength
+          );
+          ctx.stroke();
+        }
+      }
+      
+      // 水草高光
+      ctx.strokeStyle = 'rgba(255,255,255,0.15)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(baseX + 1, baseY + height);
+      for (let j = 0; j <= 5; j++) {
+        const t = j / 5;
+        const y = baseY + height * (1 - t);
+        const x = baseX + 1 + sway * t * t;
+        ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+    }
+    
     ctx.restore();
   }
 }
 
 let game = null;
+function initGame() {
+  if (game) return; // 防止重复初始化
+  try {
+    // 确保所有必要的元素都已加载
+    if (!document.getElementById('game') || !document.getElementById('startBtn')) {
+      console.warn('等待 DOM 元素加载...');
+      setTimeout(initGame, 100);
+      return;
+    }
+    game = new Game();
+    console.log('游戏初始化成功');
+  } catch (e) {
+    console.error('游戏初始化失败:', e);
+  }
+}
+
+// 确保 DOM 完全加载后再初始化
 if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', () => { game = new Game(); });
+  document.addEventListener('DOMContentLoaded', initGame);
 } else {
-  game = new Game();
+  // DOM 已加载，但可能脚本是动态加载的，稍等一下
+  setTimeout(initGame, 50);
 }
 
 // 音效：使用 WebAudio 生成短促提示音，避免外部资源依赖
@@ -713,11 +943,15 @@ class Sfx {
 
 // 上船动画：鱼沿二次贝塞尔曲线被拽到甲板
 class HaulEffect {
-  constructor(start, end, color, durationMs = 700) {
-    this.start = start; this.end = end; this.color = color;
+  constructor(start, end, fish, durationMs = 700) {
+    this.start = start; this.end = end;
+    this.fish = fish; // 保存完整的鱼对象
+    this.color = fish.color;
+    this.width = fish.width;
+    this.height = fish.height;
+    this.dir = fish.dir;
     this.ctrl = { x: (start.x + end.x) / 2, y: Math.min(start.y, end.y) - 40 };
     this.t = 0; this.duration = durationMs / 1000; this.done = false;
-    this.width = 36; this.height = 16;
   }
   update(dt) {
     if (this.done) return;
@@ -732,17 +966,101 @@ class HaulEffect {
       y: b0 * this.start.y + b1 * this.ctrl.y + b2 * this.end.y,
     };
   }
+  lightenColor(color, amount) {
+    if (!color || !color.startsWith('#')) return color;
+    const hex = color.replace('#', '');
+    const r = Math.min(255, parseInt(hex.substr(0, 2), 16) + amount * 255);
+    const g = Math.min(255, parseInt(hex.substr(2, 2), 16) + amount * 255);
+    const b = Math.min(255, parseInt(hex.substr(4, 2), 16) + amount * 255);
+    return `rgb(${Math.floor(r)}, ${Math.floor(g)}, ${Math.floor(b)})`;
+  }
   draw(ctx) {
     const p = this.pos();
     ctx.save();
     ctx.translate(p.x, p.y);
-    ctx.fillStyle = this.color;
-    ctx.strokeStyle = 'rgba(0,0,0,0.18)';
-    ctx.lineWidth = 2;
+    ctx.scale(this.dir, 1);
+    
+    // 身体渐变
+    const bodyGradient = ctx.createLinearGradient(-this.width * 0.4, 0, this.width * 0.4, 0);
+    bodyGradient.addColorStop(0, this.color);
+    bodyGradient.addColorStop(0.5, this.lightenColor(this.color, 0.3));
+    bodyGradient.addColorStop(1, this.color);
+    ctx.fillStyle = bodyGradient;
+    ctx.strokeStyle = 'rgba(0,0,0,0.2)';
+    ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.ellipse(0, 0, this.width * 0.46, this.height * 0.5, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 0, this.width * 0.48, this.height * 0.52, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
+    
+    // 鱼鳞纹理（小圆点）
+    ctx.fillStyle = 'rgba(255,255,255,0.15)';
+    for (let i = -this.width * 0.3; i < this.width * 0.3; i += 6) {
+      for (let j = -this.height * 0.3; j < this.height * 0.3; j += 4) {
+        ctx.beginPath();
+        ctx.arc(i, j, 1, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    
+    // 背鳍
+    ctx.fillStyle = this.color;
+    ctx.beginPath();
+    ctx.moveTo(-this.width * 0.1, -this.height * 0.5);
+    ctx.lineTo(0, -this.height * 0.7);
+    ctx.lineTo(this.width * 0.1, -this.height * 0.5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    
+    // 腹鳍
+    ctx.beginPath();
+    ctx.moveTo(-this.width * 0.1, this.height * 0.5);
+    ctx.lineTo(0, this.height * 0.7);
+    ctx.lineTo(this.width * 0.1, this.height * 0.5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    
+    // 尾巴（更精细）
+    const tailGradient = ctx.createLinearGradient(-this.width * 0.5, 0, -this.width * 0.8, 0);
+    tailGradient.addColorStop(0, this.color);
+    tailGradient.addColorStop(1, this.lightenColor(this.color, 0.4));
+    ctx.fillStyle = tailGradient;
+    ctx.beginPath();
+    ctx.moveTo(-this.width * 0.48, 0);
+    ctx.lineTo(-this.width * 0.75, -this.height * 0.35);
+    ctx.lineTo(-this.width * 0.8, 0);
+    ctx.lineTo(-this.width * 0.75, this.height * 0.35);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    
+    // 鱼鳃线条
+    ctx.strokeStyle = 'rgba(0,0,0,0.15)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(-this.width * 0.15, 0, this.height * 0.3, 0, Math.PI * 2);
+    ctx.stroke();
+    
+    // 眼睛（带高光）
+    ctx.fillStyle = '#0f172a';
+    ctx.beginPath();
+    ctx.arc(this.width * 0.24, -this.height * 0.06, 2.8, 0, Math.PI * 2);
+    ctx.fill();
+    // 眼睛高光
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(this.width * 0.26, -this.height * 0.08, 1, 0, Math.PI * 2);
+    ctx.fill();
+    
+    // 嘴巴
+    ctx.strokeStyle = 'rgba(0,0,0,0.2)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(this.width * 0.35, 0, 2, 0, Math.PI);
+    ctx.stroke();
+    
     ctx.restore();
   }
 }
@@ -808,5 +1126,8 @@ function stopFireworks() {
   if (fxCtx) fxCtx.clearRect(0, 0, fxCanvas.width, fxCanvas.height);
   fwParticles.length = 0;
 }
+
+
+
 
 
