@@ -85,7 +85,17 @@
       </footer>
     </div>
 
-    <script src="main.js"></script>
+    <script>
+      // 动态加载 main.js，避免浏览器缓存导致旧脚本不生效
+      (function(){
+        try {
+          var s = document.createElement('script');
+          s.src = 'main.js?ts=' + Date.now();
+          s.defer = true;
+          document.body.appendChild(s);
+        } catch (e) { console.error(e); }
+      })();
+    </script>
   </body>
   </html>
 
